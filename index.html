@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YouTube Web App</title>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <style>
+    body { background-color: #fff; font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 0; }
+    .glass-header { background: linear-gradient(135deg, #e11d48 0%, #9333ea 100%); }
+    .category-btn-active { background: #9333ea !important; color: #ffffff !important; font-weight: bold; border-color: #9333ea !important; }
+    .sub-tab-active { border-b-2 border-purple-600 text-purple-700 font-bold !important; background: rgba(147, 51, 234, 0.1); }
+    .channel-tab-active { border-b-2 border-purple-600 text-purple-700 font-bold; }
+    .custom-scrollbar::-webkit-scrollbar { width: 4px; height: 4px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    
+    .skeleton {
+      background: linear-gradient(90deg, #e2e8f0 25%, #cbd5e1 50%, #e2e8f0 75%);
+      background-size: 200% 100%;
+      animation: skeleton-loading 1.2s infinite;
+    }
+    @keyframes skeleton-loading {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    /* 2 Lines Title Clamp */
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="bg-white text-slate-800 selection:bg-purple-500 selection:text-white m-0 p-0">
+
+  <!-- Main Container -->
+  <div class="w-full bg-white min-h-screen shadow-2xl flex flex-col relative pb-10">
+
+    <!-- Header -->
+    <div id="app-header" class="glass-header p-3 text-white sticky top-0 z-50 shadow-xl">
+      <div class="flex items-center gap-2">
+        <!-- Home Button -->
+        <button onclick="goToHomePage()" class="hover:bg-white/20 p-1.5 rounded-full transition" title="Home">
+          <i class="fa-solid fa-house text-sm"></i>
+        </button>
+        <!-- Back Button -->
+        <button onclick="handleBackNavigation()" class="hover:bg-white/20 p-1.5 rounded-full transition" title="Back">
+          <i class="fa-solid fa-arrow-left text-sm"></i>
+        </button>
+        <!-- Forward Button -->
+        <button onclick="handleForwardNavigation()" class="hover:bg-white/20 p-1.5 rounded-full transition" title="Forward">
+          <i class="fa-solid fa-arrow-right text-sm"></i>
+        </button>
+        <div class="relative w-full">
+          <input id="search-input" type="text" placeholder="Search videos..." 
+                 class="w-full pl-8 pr-3 py-1.5 rounded-full text-slate-900 text-xs font-semibold outline-none bg-white shadow-inner placeholder-slate-400 focus:ring-2 focus:ring-purple-400 transition"
+                 oninput="handleAutoSearch(this.value)"
+                 onblur="hideSuggestionsWithDelay()">
+          <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2 text-slate-400 text-xs"></i>
+          
+          <!-- Auto Suggestions Box (Top 5 Suggestions) -->
+          <div id="suggestions-box" class="hidden absolute left-0 right-0 top-9 bg-white text-slate-800 rounded-xl shadow-2xl border border-slate-200 z-50 overflow-hidden">
+            <ul id="suggestions-list" class="divide-y divide-slate-100 text-xs font-medium"></ul>
+          </div>
+        </div>
+        <div class="relative flex-shrink-0 flex items-center gap-1.5">
+          <select id="api-key-selector" onchange="changeApiKeyManual(this.value)" class="bg-black/40 text-white border border-white/30 text-[10px] font-bold py-1 px-1.5 rounded-lg outline-none cursor-pointer hover:bg-black/60 transition">
+            <option value="0" class="bg-slate-900 text-white"> 1</option>
+            <option value="1" class="bg-slate-900 text-white">2</option>
+            <option value="2" class="bg-slate-900 text-white">3</option>
+            <option value="3" class="bg-slate-900 text-white"> 4</option>
+            <option value="4" class="bg-slate-900 text-white"> 5</option>
+            <option value="5" class="bg-slate-900 text-white">6</option>
+            <option value="6" class="bg-slate-900 text-white">7</option>
+            <option value="7" class="bg-slate-900 text-white"> 8</option>
+            <option value="8" class="bg-slate-900 text-white">9</option>
+            <option value="9" class="bg-slate-900 text-white">10</option>
+          </select>
+          
+          <!-- Watch History Button -->
+          <button onclick="openHistoryPage()" class="bg-black/40 text-white border border-white/30 text-[10px] font-bold py-1 px-2 rounded-lg outline-none cursor-pointer hover:bg-black/60 transition flex items-center gap-1" title="Watch History">
+            <i class="fa-solid fa-clock-rotate-left"></i> History
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Skeleton Loader -->
+    <div id="skeleton-loader" class="hidden p-3 space-y-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-slate-100 rounded-xl overflow-hidden p-2 space-y-2">
+          <div class="w-full aspect-video skeleton rounded-lg"></div>
+          <div class="flex gap-2">
+            <div class="w-8 h-8 skeleton rounded-full flex-shrink-0"></div>
+            <div class="w-full space-y-1">
+              <div class="h-3 skeleton rounded w-full"></div>
+              <div class="h-3 skeleton rounded w-3/4"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Error Box -->
+    <div id="error-msg" class="hidden p-3 m-2 bg-red-100 border border-red-400 rounded-lg text-center text-red-600 text-xs font-semibold"></div>
+
+    <!-- PAGE 1: HOME & SEARCH RESULTS PAGE -->
+    <div id="search-page" class="p-3 space-y-3 custom-scrollbar">
+      
+      <div id="home-categories" class="flex gap-2 overflow-x-auto pb-1 text-[11px] custom-scrollbar">
+        <button onclick="selectCategory('news', this)" class="cat-btn px-3 py-1.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 font-semibold whitespace-nowrap category-btn-active">📺 News</button>
+        <button onclick="selectCategory('islamic', this)" class="cat-btn px-3 py-1.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 font-semibold whitespace-nowrap">🕌 Islamic</button>
+        <button onclick="selectCategory('Dua', this)" class="cat-btn px-3 py-1.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 font-semibold whitespace-nowrap">🕌 দোয়া ও জিকির</button>
+        <button onclick="selectCategory('gaming', this)" class="cat-btn px-3 py-1.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 font-semibold whitespace-nowrap">🎮 Gaming</button>
+        <button onclick="selectCategory('movies', this)" class="cat-btn px-3 py-1.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 font-semibold whitespace-nowrap">🎬 Movies</button>
+        <button onclick="selectCategory('comedy', this)" class="cat-btn px-3 py-1.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 font-semibold whitespace-nowrap">😂 Comedy</button>
+        <button onclick="selectCategory('song', this)" class="cat-btn px-3 py-1.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 font-semibold whitespace-nowrap">🎵 Music</button>
+        <button onclick="selectCategory('natok', this)" class="cat-btn px-3 py-1.5 rounded-full bg-slate-100 border border-slate-300 text-slate-700 font-semibold whitespace-nowrap">🎭 Drama</button>
+      </div>
+
+      <!-- Responsive Grid Container: Mobile 1 Col, PC 4 Cols -->
+      <div id="home-video-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+
+      <div id="home-auto-loader" class="py-3 text-center hidden">
+        <span class="text-xs text-purple-600 font-semibold flex items-center justify-center gap-2">
+          <i class="fa-solid fa-spinner fa-spin"></i> Loading more videos...
+        </span>
+      </div>
+
+    </div>
+
+    <!-- PAGE 2: VIDEO PLAYER PAGE -->
+    <div id="player-page" class="hidden">
+      <div class="relative w-full aspect-video bg-black shadow-2xl border-b border-slate-200">
+        <iframe id="video-iframe" class="w-full h-full" src="" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+      </div>
+
+      <div class="p-3 space-y-3">
+        <h1 id="player-video-title" class="text-sm font-bold text-blue-800 leading-snug">Video Title</h1>
+
+        <div id="player-channel-click" class="flex items-center justify-between bg-purple-50 p-2.5 rounded-xl cursor-pointer hover:bg-purple-100 transition border border-purple-200">
+          <div class="flex items-center gap-2.5">
+            <img id="player-channel-avatar" src="" class="w-9 h-9 rounded-full object-cover border border-purple-500">
+            <div>
+              <p id="player-channel-title" class="text-xs font-bold text-purple-800">Channel Name</p>
+              <p id="player-subscribers-count" class="text-[10px] text-pink-600 font-medium">Subscribers Info</p>
+            </div>
+          </div>
+          <button class="glass-header text-white text-[10px] font-bold px-3 py-1 rounded-full shadow">SUBSCRIBE</button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center py-2 border-y border-slate-200 text-xs font-semibold">
+          <button id="copy-link-btn" class="flex flex-col items-center gap-1 text-blue-600 hover:text-blue-800 transition">
+            <i class="fa-solid fa-copy text-base"></i> Copy Link
+          </button>
+          <button id="download-btn" class="flex flex-col items-center gap-1 text-emerald-600 hover:text-emerald-800 transition">
+            <i class="fa-solid fa-circle-arrow-down text-base"></i> Download
+          </button>
+          <button id="share-btn" class="flex flex-col items-center gap-1 text-purple-600 hover:text-purple-800 transition">
+            <i class="fa-solid fa-share-nodes text-base"></i> Share
+          </button>
+        </div>
+
+        <div class="flex justify-around bg-slate-100 border border-slate-200 rounded-xl p-1 text-xs font-semibold">
+          <button id="btn-info-tab" onclick="switchPlayerTab('info')" class="flex-1 py-2 rounded-lg text-slate-600 sub-tab-active flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-circle-info"></i> Video Info
+          </button>
+          <button id="btn-comments-tab" onclick="switchPlayerTab('comments')" class="flex-1 py-2 rounded-lg text-slate-600 flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-comments"></i> Comments
+          </button>
+          <button id="btn-related-tab" onclick="switchPlayerTab('related')" class="flex-1 py-2 rounded-lg text-slate-600 flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-film"></i> Related
+          </button>
+        </div>
+
+        <div id="tab-content-info" class="space-y-2">
+          <div class="flex items-center gap-2 text-[11px] font-bold pt-1">
+            <span id="player-views" class="text-rose-600">0 views</span> • 
+            <span id="player-upload-time" class="text-indigo-600">0 ago</span>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
+            <p id="player-description" class="whitespace-pre-line text-slate-700 leading-relaxed max-h-40 overflow-y-auto custom-scrollbar"></p>
+          </div>
+        </div>
+
+        <div id="tab-content-comments" class="hidden">
+          <div id="comments-container" class="space-y-2 max-h-80 overflow-y-auto custom-scrollbar"></div>
+        </div>
+
+        <div id="tab-content-related" class="hidden">
+          <div id="related-videos-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+          <div id="related-auto-loader" class="py-3 text-center hidden">
+            <span class="text-xs text-purple-600 font-semibold flex items-center justify-center gap-2">
+              <i class="fa-solid fa-spinner fa-spin"></i> Loading more related videos...
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAGE 3: CHANNEL PAGE -->
+    <div id="channel-page" class="hidden">
+      <div class="relative bg-slate-100">
+        <img id="channel-banner" src="https://picsum.photos/1200/300" class="w-full h-36 md:h-48 object-cover">
+        <div class="p-3 flex items-center justify-between bg-white/90 backdrop-blur-md border-b border-slate-200">
+          <div class="flex items-center gap-3">
+            <img id="channel-avatar" src="" class="w-16 h-16 rounded-full border-2 border-purple-500 -mt-8 shadow-xl object-cover">
+            <div>
+              <h2 id="channel-title" class="font-bold text-purple-900 text-sm md:text-base">Channel Name</h2>
+              <p id="channel-subscribers" class="text-[11px] text-pink-600 font-bold">Subscribers Info</p>
+            </div>
+          </div>
+        </div>
+        <div class="flex justify-between border-b border-slate-200 bg-white px-2 text-xs font-semibold">
+          <button id="ch-tab-videos" onclick="switchChannelTab('videos')" class="py-2.5 px-3 text-slate-600 channel-tab-active">Videos</button>
+          <button id="ch-tab-shorts" onclick="switchChannelTab('shorts')" class="py-2.5 px-3 text-slate-600">Shorts</button>
+          <button id="ch-tab-playlists" onclick="switchChannelTab('playlists')" class="py-2.5 px-3 text-slate-600">Playlists</button>
+          <button id="ch-tab-about" onclick="switchChannelTab('about')" class="py-2.5 px-3 text-slate-600">About</button>
+        </div>
+      </div>
+
+      <div id="channel-filter-container" class="p-3 pb-0 flex items-center justify-between text-xs">
+        <span class="text-slate-500 text-[11px] font-semibold">Filter by:</span>
+        <select id="channel-sort-select" onchange="applyChannelFilter(this.value)" class="bg-purple-50 text-purple-800 font-bold border border-purple-200 rounded-lg px-2 py-1 outline-none text-xs">
+          <option value="recent">🆕 Newest</option>
+          <option value="popular">🔥 Popular</option>
+          <option value="oldest">📜 Oldest</option>
+        </select>
+      </div>
+
+      <div id="channel-tab-content" class="p-3 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+
+      <div id="channel-auto-loader" class="py-3 text-center hidden">
+        <span class="text-xs text-purple-600 font-semibold flex items-center justify-center gap-2">
+          <i class="fa-solid fa-spinner fa-spin"></i> Loading more content...
+        </span>
+      </div>
+    </div>
+
+    <!-- PAGE 4: WATCH HISTORY PAGE -->
+    <div id="history-page" class="hidden p-3 space-y-4">
+      <div class="flex items-center justify-between pb-2 border-b border-slate-200">
+        <h2 class="font-bold text-purple-900 text-sm flex items-center gap-2">
+          <i class="fa-solid fa-clock-rotate-left text-purple-600"></i> Watch History
+        </h2>
+        <button onclick="clearWatchHistory()" class="bg-red-100 hover:bg-red-200 text-red-600 text-[10px] font-bold px-2.5 py-1 rounded-lg transition">
+          Clear History
+        </button>
+      </div>
+      <div id="history-video-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+    </div>
+
+  </div>
+
+  <script>
+    const API_KEYS = [
+      "AIzaSyCOn03va0TM78D1cGrUIYL8B5HtpCDC49I",
+      "AIzaSyB_x8cISbIezcT_LZ_MdiqVJb8iqR_nruw", 
+      "AIzaSyCucRPiYESnpi1fTrr3XOqAjIWr7J3Jcb8",
+      "AIzaSyCN4HJ0FHKDs5gyrUe94Iu1f0N0TBe0cLY", 
+      "AIzaSyBpr2cGAdDh1bSD7YQ-Tzp-4iwZtO5J6cU", 
+      "AIzaSyDNMzFNpR77FZGX0oCbhr6zY0xi1omrvn4", 
+      "AIzaSyC_QBs7IETHwERqFhZexK3yeuJo6LV7N30", 
+      "AIzaSyDhYSYpsXM9mRvXS0KanX2emo87D17q1gw", 
+      "AIzaSyApFgiJ653M-i5O_u9A_5Ix5c26Bq6vuu4", 
+      "AIzaSyB6iL4yRbCxJ2BwQe2nruom65VEEckd9g8", 
+      "AIzaSyBexkgfhsgnZPymcO2vdvfQoOhil1kBWkU"
+    ];
+
+    let currentApiKeyIndex = 0;
+    const BASE_URL = "https://www.googleapis.com/youtube/v3";
+    let debounceSearchTimer = null;
+    let currentVideoTitleGlobal = "";
+    let currentVideoIdGlobal = "";
+    let currentCategoryIdGlobal = "";
+    let nextPageTokenGlobal = "";
+    let currentSearchQueryGlobal = "";
+    let isFetchingHomeMore = false;
+    let relatedNextPageTokenGlobal = "";
+    let isFetchingRelatedMore = false;
+    let channelNextPageTokenGlobal = "";
+    let isFetchingChannelMore = false;
+    let currentChannelIdGlobal = "";
+    let currentChannelSubTab = "videos";
+    let currentChannelFilter = "recent";
+    let channelDetailsGlobal = null;
+
+    function changeApiKeyManual(index) {
+      currentApiKeyIndex = parseInt(index);
+    }
+
+    async function fetchWithFallback(endpoint) {
+      let attempts = 0;
+      while (attempts < API_KEYS.length) {
+        const apiKey = API_KEYS[currentApiKeyIndex];
+        
+        if (!apiKey || apiKey === "#") {
+          currentApiKeyIndex = (currentApiKeyIndex + 1) % API_KEYS.length;
+          document.getElementById('api-key-selector').value = currentApiKeyIndex;
+          attempts++;
+          continue;
+        }
+
+        try {
+          const url = `${BASE_URL}${endpoint}${endpoint.includes('?') ? '&' : '?'}key=${apiKey}`;
+          const res = await fetch(url);
+          const data = await res.json();
+
+          if (data.error && (data.error.code === 403 || data.error.code === 400)) {
+            currentApiKeyIndex = (currentApiKeyIndex + 1) % API_KEYS.length;
+            document.getElementById('api-key-selector').value = currentApiKeyIndex;
+            attempts++;
+            continue;
+          }
+          return data;
+        } catch (err) {
+          currentApiKeyIndex = (currentApiKeyIndex + 1) % API_KEYS.length;
+          document.getElementById('api-key-selector').value = currentApiKeyIndex;
+          attempts++;
+        }
+      }
+      throw new Error("All API keys failed or quota exceeded.");
+    }
+
+    // Helper to fetch channel avatars in batch
+    async function fetchChannelAvatars(items) {
+      if (!items || items.length === 0) return {};
+      const channelIds = [...new Set(items.map(i => i.snippet?.channelId).filter(Boolean))].join(',');
+      let channelMap = {};
+      if (channelIds) {
+        try {
+          const channelData = await fetchWithFallback(`/channels?part=snippet&id=${channelIds}`);
+          if (channelData.items) {
+            channelData.items.forEach(c => {
+              channelMap[c.id] = c.snippet?.thumbnails?.default?.url || c.snippet?.thumbnails?.medium?.url;
+            });
+          }
+        } catch(e) {}
+      }
+      return channelMap;
+    }
+
+    window.addEventListener('scroll', () => {
+      const scrollHeight = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+      const scrollPosition = window.innerHeight + window.scrollY;
+      const threshold = scrollHeight - 500;
+
+      if (scrollPosition >= threshold) {
+        const searchPage = document.getElementById('search-page');
+        if (!searchPage.classList.contains('hidden') && nextPageTokenGlobal && !isFetchingHomeMore) {
+          loadMoreVideos();
+        }
+
+        const relatedTab = document.getElementById('tab-content-related');
+        if (!relatedTab.classList.contains('hidden') && relatedNextPageTokenGlobal && !isFetchingRelatedMore) {
+          loadMoreRelatedVideos();
+        }
+
+        const channelPage = document.getElementById('channel-page');
+        if (!channelPage.classList.contains('hidden') && channelNextPageTokenGlobal && !isFetchingChannelMore) {
+          loadMoreChannelVideos();
+        }
+      }
+    });
+
+    window.onload = () => {
+      history.replaceState({ page: 'home' }, '');
+      searchYouTube('bangla news live bd', false);
+    };
+
+    window.onpopstate = (event) => {
+      if (event.state) {
+        restorePageState(event.state);
+      } else {
+        showSearchPageUI();
+      }
+    };
+
+    function handleBackNavigation() { history.back(); }
+    function handleForwardNavigation() { history.forward(); }
+
+    function goToHomePage() {
+      stopVideoPlayer();
+      document.getElementById('search-input').value = "";
+      history.pushState({ page: 'home' }, '');
+      
+      document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('category-btn-active'));
+      const firstCatBtn = document.querySelector('#home-categories .cat-btn');
+      if (firstCatBtn) firstCatBtn.classList.add('category-btn-active');
+
+      searchYouTube('bangla news live bd', false);
+    }
+
+    function restorePageState(state) {
+      if (state.page === 'home') {
+        document.getElementById('search-input').value = "";
+        searchYouTube('bangla news live bd', false);
+      } else if (state.page === 'search') {
+        document.getElementById('search-input').value = state.query;
+        searchYouTube(state.query, false);
+      } else if (state.page === 'player') {
+        openVideoPlayer(state.videoId, state.channelId, false);
+      } else if (state.page === 'channel') {
+        openChannelPage(state.channelId, false);
+      } else if (state.page === 'history') {
+        openHistoryPage(false);
+      }
+    }
+
+    function saveToWatchHistory(video, channel) {
+      let historyList = JSON.parse(localStorage.getItem('yt_watch_history') || '[]');
+      
+      historyList = historyList.filter(item => item.id.videoId !== video.id);
+
+      const historyItem = {
+        id: { videoId: video.id },
+        snippet: {
+          channelId: video.snippet.channelId,
+          title: video.snippet.title,
+          channelTitle: video.snippet.channelTitle,
+          publishedAt: video.snippet.publishedAt,
+          thumbnails: video.snippet.thumbnails
+        },
+        statistics: {
+          viewCount: video.statistics?.viewCount || 0
+        },
+        channelAvatar: channel?.snippet?.thumbnails?.default?.url || '',
+        watchedAt: new Date().toISOString()
+      };
+
+      historyList.unshift(historyItem);
+      if (historyList.length > 100) historyList.pop();
+
+      localStorage.setItem('yt_watch_history', JSON.stringify(historyList));
+    }
+
+    function openHistoryPage(pushState = true) {
+      stopVideoPlayer();
+      if (pushState) {
+        history.pushState({ page: 'history' }, '');
+      }
+      hideAllPages();
+      document.getElementById('history-page').classList.remove('hidden');
+      renderHistoryList();
+      scrollToTop();
+    }
+
+    function renderHistoryList() {
+      const container = document.getElementById('history-video-container');
+      const historyList = JSON.parse(localStorage.getItem('yt_watch_history') || '[]');
+      
+      if (historyList.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-500 text-center py-8 font-semibold col-span-full">No watch history available yet.</p>';
+        return;
+      }
+
+      let channelMap = {};
+      historyList.forEach(item => {
+        if(item.snippet.channelId && item.channelAvatar) {
+          channelMap[item.snippet.channelId] = item.channelAvatar;
+        }
+      });
+
+      renderVideoList(historyList, container, {}, channelMap, false);
+    }
+
+    function clearWatchHistory() {
+      if (confirm("Are you sure you want to clear your watch history?")) {
+        localStorage.removeItem('yt_watch_history');
+        renderHistoryList();
+      }
+    }
+
+    function handleAutoSearch(query) {
+      clearTimeout(debounceSearchTimer);
+      const suggestionsBox = document.getElementById('suggestions-box');
+      
+      if (!query.trim()) {
+        suggestionsBox.classList.add('hidden');
+        return;
+      }
+
+      fetchSuggestions(query.trim());
+
+      debounceSearchTimer = setTimeout(() => {
+        searchYouTube(query.trim(), true);
+      }, 600);
+    }
+
+    function fetchSuggestions(query) {
+      const script = document.createElement('script');
+      script.src = `https://suggestqueries.google.com/complete/search?client=youtube&ds=yt&q=${encodeURIComponent(query)}&jsonp=renderSuggestions`;
+      document.body.appendChild(script);
+      document.body.removeChild(script);
+    }
+
+    function renderSuggestions(data) {
+      const suggestionsBox = document.getElementById('suggestions-box');
+      const suggestionsList = document.getElementById('suggestions-list');
+
+      if (data && data[1] && data[1].length > 0) {
+        const top5 = data[1].slice(0, 5);
+        suggestionsList.innerHTML = top5.map(item => `
+          <li onclick="selectSuggestion('${item[0].replace(/'/g, "\\'")}')" class="px-3 py-2 hover:bg-purple-50 cursor-pointer flex items-center gap-2 text-slate-700">
+            <i class="fa-solid fa-magnifying-glass text-slate-400 text-[10px]"></i>
+            <span>${item[0]}</span>
+          </li>
+        `).join('');
+        suggestionsBox.classList.remove('hidden');
+      } else {
+        suggestionsBox.classList.add('hidden');
+      }
+    }
+
+    function selectSuggestion(query) {
+      document.getElementById('search-input').value = query;
+      document.getElementById('suggestions-box').classList.add('hidden');
+      searchYouTube(query, true);
+    }
+
+    function hideSuggestionsWithDelay() {
+      setTimeout(() => {
+        document.getElementById('suggestions-box').classList.add('hidden');
+      }, 200);
+    }
+
+    function timeAgo(publishedAt) {
+      const now = new Date();
+      const published = new Date(publishedAt);
+      const seconds = Math.floor((now - published) / 1000);
+
+      let interval = Math.floor(seconds / 31536000);
+      if (interval >= 1) return interval + " year" + (interval > 1 ? "s" : "") + " ago";
+
+      interval = Math.floor(seconds / 2592000);
+      if (interval >= 1) return interval + " month" + (interval > 1 ? "s" : "") + " ago";
+
+      interval = Math.floor(seconds / 86400);
+      if (interval >= 1) return interval + " day" + (interval > 1 ? "s" : "") + " ago";
+
+      interval = Math.floor(seconds / 3600);
+      if (interval >= 1) return interval + " hour" + (interval > 1 ? "s" : "") + " ago";
+
+      interval = Math.floor(seconds / 60);
+      if (interval >= 1) return interval + " min" + (interval > 1 ? "s" : "") + " ago";
+
+      return "Just now";
+    }
+
+    function formatViews(views) {
+      if (!views) return "0 views";
+      const num = parseInt(views);
+      if (num >= 1000000) return (num / 1000000).toFixed(1) + "M views";
+      if (num >= 1000) return (num / 1000).toFixed(1) + "K views";
+      return num + " views";
+    }
+
+    function parseDuration(duration) {
+      if (!duration) return "";
+      const match = duration.match(/PT(\d+H)?(\d+M)?(\d+S)?/);
+      if (!match) return "";
+
+      const hours = (match[1] || '').replace('H', '');
+      const minutes = (match[2] || '').replace('M', '');
+      const seconds = (match[3] || '').replace('S', '');
+      
+      let res = "";
+      if (hours) {
+        res += hours + ":" + (minutes.length < 2 ? "0" + minutes : minutes) + ":";
+      } else {
+        res += (minutes || "0") + ":";
+      }
+      res += (seconds.length < 2 ? "0" + (seconds || "0") : seconds);
+      return res;
+    }
+
+    function stopVideoPlayer() { document.getElementById('video-iframe').src = ""; }
+    function scrollToTop() { window.scrollTo({ top: 0, behavior: 'instant' }); }
+
+    async function selectCategory(cat, btnElement) {
+      document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('category-btn-active'));
+      btnElement.classList.add('category-btn-active');
+
+      let categoryQueries = {
+        'news': 'bangla news today',
+        'islamic': 'waz mahfil',
+        'Dua': 'sokaler dua',
+        'gaming': 'free fire gameplay',
+        'movies': 'full bangla movie hd',
+        'comedy': 'bangla comedy funny video',
+        'song': 'trending Song',
+        'Saddam Mal': 'Saddam Mal New Natok'
+      };
+
+      searchYouTube(categoryQueries[cat] || cat, true);
+    }
+
+    async function searchYouTube(query, pushState = true, isAppend = false) {
+      stopVideoPlayer();
+      if (!isAppend) {
+        showSkeleton(true);
+        nextPageTokenGlobal = "";
+        currentSearchQueryGlobal = query;
+      } else {
+        isFetchingHomeMore = true;
+        document.getElementById('home-auto-loader').classList.remove('hidden');
+      }
+
+      showError('');
+
+      if (pushState) {
+        history.pushState({ page: 'search', query: query }, '');
+      }
+
+      try {
+        let endpoint = `/search?part=snippet&type=video&maxResults=12&q=${encodeURIComponent(query)}`;
+        if (nextPageTokenGlobal) endpoint += `&pageToken=${nextPageTokenGlobal}`;
+
+        const data = await fetchWithFallback(endpoint);
+        nextPageTokenGlobal = data.nextPageToken || "";
+
+        const videoIds = data.items ? data.items.map(i => i.id.videoId).filter(Boolean).join(',') : '';
+        let videoDetails = {};
+
+        if (videoIds) {
+          const detailData = await fetchWithFallback(`/videos?part=contentDetails,statistics&id=${videoIds}`);
+          if (detailData.items) {
+            detailData.items.forEach(v => { videoDetails[v.id] = v; });
+          }
+        }
+
+        // Fetch channel logos for video cards
+        const channelMap = await fetchChannelAvatars(data.items);
+
+        renderVideoList(data.items, document.getElementById('home-video-container'), videoDetails, channelMap, isAppend);
+        showSearchPageUI();
+      } catch (err) { showError(err.message || "Failed to search."); }
+      
+      showSkeleton(false);
+      isFetchingHomeMore = false;
+      document.getElementById('home-auto-loader').classList.add('hidden');
+    }
+
+    function loadMoreVideos() {
+      if (isFetchingHomeMore) return;
+      if (currentSearchQueryGlobal) {
+        searchYouTube(currentSearchQueryGlobal, false, true);
+      }
+    }
+
+    async function openVideoPlayer(videoId, channelId, pushState = true) {
+      showSkeleton(true);
+      showError('');
+      currentVideoIdGlobal = videoId;
+
+      if (pushState) {
+        history.pushState({ page: 'player', videoId: videoId, channelId: channelId }, '');
+      }
+
+      try {
+        const videoData = await fetchWithFallback(`/videos?part=snippet,statistics&id=${videoId}`);
+        const video = videoData.items[0];
+        currentVideoTitleGlobal = video.snippet.title;
+        currentCategoryIdGlobal = video.snippet.categoryId || "";
+
+        const channelData = await fetchWithFallback(`/channels?part=snippet,statistics&id=${channelId}`);
+        const channel = channelData.items[0];
+
+        saveToWatchHistory(video, channel);
+
+        document.getElementById('video-iframe').src = `https://www.youtube.com/embed/${videoId}?autoplay=1&enablejsapi=1`;
+        document.getElementById('player-video-title').innerText = video.snippet.title;
+        document.getElementById('player-channel-title').innerText = video.snippet.channelTitle;
+        document.getElementById('player-channel-avatar').src = channel.snippet.thumbnails.default.url;
+        document.getElementById('player-views').innerText = `${parseInt(video.statistics.viewCount || 0).toLocaleString()} views`;
+        document.getElementById('player-upload-time').innerText = timeAgo(video.snippet.publishedAt);
+        document.getElementById('player-subscribers-count').innerText = `${parseInt(channel.statistics.subscriberCount || 0).toLocaleString()} Subscribers`;
+        document.getElementById('player-description').innerText = video.snippet.description || 'No description available.';
+
+        document.getElementById('copy-link-btn').onclick = () => {
+          navigator.clipboard.writeText(`https://www.youtube.com/watch?v=${videoId}`);
+          alert('Link copied to clipboard!');
+        };
+        
+        document.getElementById('download-btn').onclick = () => { 
+          window.open(`https://ssyoutube.com/watch?v=${videoId}`, '_blank'); 
+        };
+        
+        document.getElementById('share-btn').onclick = () => { alert('Share link: https://www.youtube.com/watch?v=' + videoId); };
+
+        document.getElementById('player-channel-click').onclick = () => {
+          stopVideoPlayer();
+          openChannelPage(channelId);
+        };
+
+        switchPlayerTab('info');
+        hideAllPages();
+        document.getElementById('player-page').classList.remove('hidden');
+        scrollToTop();
+      } catch (err) { showError(err.message || "Failed to load video."); }
+      showSkeleton(false);
+    }
+
+    function switchPlayerTab(tabName) {
+      document.getElementById('tab-content-info').classList.add('hidden');
+      document.getElementById('tab-content-comments').classList.add('hidden');
+      document.getElementById('tab-content-related').classList.add('hidden');
+
+      document.getElementById('btn-info-tab').classList.remove('sub-tab-active');
+      document.getElementById('btn-comments-tab').classList.remove('sub-tab-active');
+      document.getElementById('btn-related-tab').classList.remove('sub-tab-active');
+
+      if (tabName === 'info') {
+        document.getElementById('tab-content-info').classList.remove('hidden');
+        document.getElementById('btn-info-tab').classList.add('sub-tab-active');
+      } else if (tabName === 'comments') {
+        document.getElementById('tab-content-comments').classList.remove('hidden');
+        document.getElementById('btn-comments-tab').classList.add('sub-tab-active');
+        fetchVideoComments(currentVideoIdGlobal);
+      } else if (tabName === 'related') {
+        document.getElementById('tab-content-related').classList.remove('hidden');
+        document.getElementById('btn-related-tab').classList.add('sub-tab-active');
+        fetchRelatedVideos(currentVideoTitleGlobal, currentVideoIdGlobal, false);
+      }
+    }
+
+    async function fetchRelatedVideos(videoTitle, currentVideoId, isAppend = false) {
+      const container = document.getElementById('related-videos-container');
+      const autoLoader = document.getElementById('related-auto-loader');
+      
+      if (!isAppend) {
+        container.innerHTML = '<p class="text-[11px] text-purple-600 font-semibold py-2 col-span-full"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Loading related videos...</p>';
+        relatedNextPageTokenGlobal = "";
+      } else {
+        isFetchingRelatedMore = true;
+        autoLoader.classList.remove('hidden');
+      }
+
+      try {
+        const cleanTitle = videoTitle.replace(/[^\w\s\u0980-\u09FF]/gi, ' ').replace(/\s+/g, ' ').trim();
+        const titleWords = cleanTitle.split(' ').filter(w => w.length > 2).slice(0, 5).join(' ');
+        
+        let queryStr = titleWords || cleanTitle;
+        let endpoint = `/search?part=snippet&type=video&maxResults=12&q=${encodeURIComponent(queryStr)}&regionCode=BD`;
+        if (currentCategoryIdGlobal) {
+          endpoint += `&videoCategoryId=${currentCategoryIdGlobal}`;
+        }
+        if (relatedNextPageTokenGlobal) {
+          endpoint += `&pageToken=${relatedNextPageTokenGlobal}`;
+        }
+
+        let data = await fetchWithFallback(endpoint);
+
+        if ((!data.items || data.items.length === 0) && currentCategoryIdGlobal) {
+          let fallbackEndpoint = `/search?part=snippet&type=video&maxResults=12&q=${encodeURIComponent(queryStr)}&regionCode=BD`;
+          if (relatedNextPageTokenGlobal) fallbackEndpoint += `&pageToken=${relatedNextPageTokenGlobal}`;
+          data = await fetchWithFallback(fallbackEndpoint);
+        }
+        
+        relatedNextPageTokenGlobal = data.nextPageToken || "";
+
+        if (!data.items || data.items.length === 0) {
+          if (!isAppend) container.innerHTML = '<p class="text-[10px] text-slate-500 col-span-full">No related videos found</p>';
+          autoLoader.classList.add('hidden');
+          isFetchingRelatedMore = false;
+          return;
+        }
+
+        const videoIds = data.items.map(i => i.id.videoId).filter(Boolean).join(',');
+        let videoDetailsMap = {};
+
+        if (videoIds) {
+          const detailData = await fetchWithFallback(`/videos?part=contentDetails,statistics&id=${videoIds}`);
+          if (detailData.items) {
+            detailData.items.forEach(v => { videoDetailsMap[v.id] = v; });
+          }
+        }
+
+        const channelMap = await fetchChannelAvatars(data.items);
+
+        renderVideoList(data.items, container, videoDetailsMap, channelMap, isAppend, currentVideoId);
+      } catch (e) { 
+        if (!isAppend) container.innerHTML = '<p class="text-[10px] text-slate-500 col-span-full">No related videos found</p>'; 
+      }
+      isFetchingRelatedMore = false;
+      autoLoader.classList.add('hidden');
+    }
+
+    function loadMoreRelatedVideos() {
+      if (isFetchingRelatedMore) return;
+      if (relatedNextPageTokenGlobal) {
+        fetchRelatedVideos(currentVideoTitleGlobal, currentVideoIdGlobal, true);
+      }
+    }
+
+    async function fetchVideoComments(videoId) {
+      const container = document.getElementById('comments-container');
+      container.innerHTML = '<p class="text-[11px] text-purple-600 font-semibold py-2"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Loading comments...</p>';
+      
+      try {
+        const data = await fetchWithFallback(`/commentThreads?part=snippet&videoId=${videoId}&maxResults=10`);
+        container.innerHTML = '';
+        if (!data.items || data.items.length === 0) {
+          container.innerHTML = '<p class="text-[11px] text-slate-500">No comments found</p>';
+        } else {
+          data.items.forEach(item => {
+            const comment = item.snippet.topLevelComment.snippet;
+            container.innerHTML += `
+              <div class="flex gap-2 p-2.5 bg-emerald-50/60 rounded-xl border border-emerald-200 text-xs">
+                <img src="${comment.authorProfileImageUrl}" class="w-7 h-7 rounded-full object-cover border border-emerald-400">
+                <div>
+                  <div class="flex items-center gap-2">
+                    <p class="font-bold text-emerald-800 text-[11px]">${comment.authorDisplayName}</p>
+                    <span class="text-[9px] text-rose-500 font-semibold">${timeAgo(comment.publishedAt)}</span>
+                  </div>
+                  <p class="text-slate-800 text-[11px] leading-tight mt-1 font-medium">${comment.textDisplay}</p>
+                </div>
+              </div>`;
+          });
+        }
+      } catch (e) { container.innerHTML = '<p class="text-[11px] text-slate-500">Comments are disabled</p>'; }
+    }
+
+    async function openChannelPage(channelId, pushState = true) {
+      stopVideoPlayer();
+      showSkeleton(true);
+      currentChannelIdGlobal = channelId;
+      currentChannelSubTab = 'videos';
+      currentChannelFilter = 'recent';
+      channelNextPageTokenGlobal = "";
+
+      if (pushState) {
+        history.pushState({ page: 'channel', channelId: channelId }, '');
+      }
+
+      try {
+        const channelData = await fetchWithFallback(`/channels?part=snippet,statistics,brandingSettings&id=${channelId}`);
+        channelDetailsGlobal = channelData.items[0];
+
+        document.getElementById('channel-title').innerText = channelDetailsGlobal.snippet.title;
+        document.getElementById('channel-avatar').src = channelDetailsGlobal.snippet.thumbnails.medium.url;
+        document.getElementById('channel-banner').src = channelDetailsGlobal.brandingSettings?.image?.bannerExternalUrl || 'https://picsum.photos/1200/300';
+        document.getElementById('channel-subscribers').innerText = `${parseInt(channelDetailsGlobal.statistics.subscriberCount || 0).toLocaleString()} Subscribers`;
+
+        hideAllPages();
+        document.getElementById('channel-page').classList.remove('hidden');
+        updateChannelTabUI();
+        await loadChannelTabContent(false);
+        scrollToTop();
+      } catch (err) { showError(err.message || "Failed to load channel data."); }
+      showSkeleton(false);
+    }
+
+    function switchChannelTab(tabName) {
+      currentChannelSubTab = tabName;
+      currentChannelFilter = 'recent';
+      channelNextPageTokenGlobal = "";
+      document.getElementById('channel-sort-select').value = 'recent';
+      updateChannelTabUI();
+      loadChannelTabContent(false);
+    }
+
+    function updateChannelTabUI() {
+      document.querySelectorAll('[id^="ch-tab-"]').forEach(btn => btn.classList.remove('channel-tab-active'));
+      document.getElementById(`ch-tab-${currentChannelSubTab}`).classList.add('channel-tab-active');
+
+      const filterBar = document.getElementById('channel-filter-container');
+      if (currentChannelSubTab === 'videos' || currentChannelSubTab === 'shorts') {
+        filterBar.classList.remove('hidden');
+      } else {
+        filterBar.classList.add('hidden');
+      }
+    }
+
+    function applyChannelFilter(filterType) {
+      currentChannelFilter = filterType;
+      channelNextPageTokenGlobal = "";
+      loadChannelTabContent(false);
+    }
+
+    async function loadChannelTabContent(isAppend = false) {
+      const container = document.getElementById('channel-tab-content');
+      const autoLoader = document.getElementById('channel-auto-loader');
+
+      if (!isAppend) {
+        container.innerHTML = '<p class="text-[11px] text-purple-600 font-semibold py-4 text-center col-span-full"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Loading content...</p>';
+        channelNextPageTokenGlobal = "";
+        isFetchingChannelMore = false;
+      } else {
+        isFetchingChannelMore = true;
+        autoLoader.classList.remove('hidden');
+      }
+
+      if (currentChannelSubTab === 'about') {
+        autoLoader.classList.add('hidden');
+        isFetchingChannelMore = false;
+        container.innerHTML = `
+          <div class="bg-purple-50 p-3 rounded-xl border border-purple-200 text-xs space-y-2 col-span-full">
+            <h3 class="font-bold text-purple-900">Channel Description:</h3>
+            <p class="text-slate-700 leading-relaxed whitespace-pre-line">${channelDetailsGlobal.snippet.description || 'No description available.'}</p>
+            <div class="pt-2 border-t border-purple-200 text-[11px] text-slate-600 space-y-1 font-semibold">
+              <p>📅 Joined Date: ${new Date(channelDetailsGlobal.snippet.publishedAt).toLocaleDateString()}</p>
+              <p class="text-indigo-600">👁️ Total Views: ${parseInt(channelDetailsGlobal.statistics.viewCount || 0).toLocaleString()}</p>
+              <p class="text-rose-600">🎬 Total Videos: ${parseInt(channelDetailsGlobal.statistics.videoCount || 0).toLocaleString()}</p>
+            </div>
+          </div>`;
+        return;
+      }
+
+      if (currentChannelSubTab === 'playlists') {
+        try {
+          let playlistUrl = `/playlists?part=snippet,contentDetails&channelId=${currentChannelIdGlobal}&maxResults=12`;
+          if (channelNextPageTokenGlobal) playlistUrl += `&pageToken=${channelNextPageTokenGlobal}`;
+
+          const data = await fetchWithFallback(playlistUrl);
+          channelNextPageTokenGlobal = data.nextPageToken || "";
+
+          if (!isAppend) container.innerHTML = '';
+
+          if (!data.items || data.items.length === 0) {
+            if (!isAppend) container.innerHTML = '<p class="text-xs text-slate-500 text-center py-4 col-span-full">No playlists found</p>';
+            autoLoader.classList.add('hidden');
+            isFetchingChannelMore = false;
+            return;
+          }
+
+          data.items.forEach(pl => {
+            container.innerHTML += `
+              <div onclick="openPlaylistItems('${pl.id}', '${encodeURIComponent(pl.snippet.title)}')" class="flex flex-col gap-2 p-2 bg-slate-50 rounded-xl border border-slate-200 cursor-pointer hover:bg-purple-50 transition">
+                <div class="relative w-full aspect-video bg-slate-200 rounded-lg overflow-hidden">
+                  <img src="${pl.snippet.thumbnails.medium ? pl.snippet.thumbnails.medium.url : ''}" class="w-full h-full object-cover">
+                  <span class="absolute bottom-1 right-1 bg-purple-900/90 text-white text-[9px] font-bold px-1.5 py-0.5 rounded flex items-center gap-1">
+                    <i class="fa-solid fa-list-ul"></i> ${pl.contentDetails.itemCount}
+                  </span>
+                </div>
+                <div class="text-xs flex flex-col justify-center">
+                  <h4 class="font-bold text-blue-900 line-clamp-2">${pl.snippet.title}</h4>
+                  <p class="text-[10px] text-purple-700 font-bold mt-1">Click to view ${pl.contentDetails.itemCount} videos</p>
+                </div>
+              </div>`;
+          });
+        } catch(e) { if (!isAppend) container.innerHTML = '<p class="text-xs text-slate-500 text-center col-span-full">Failed to load playlists</p>'; }
+        
+        isFetchingChannelMore = false;
+        autoLoader.classList.add('hidden');
+        return;
+      }
+
+      try {
+        let orderQuery = "date";
+        let publishedAfterDate = "";
+
+        if (currentChannelFilter === "popular") {
+          orderQuery = "viewCount";
+        } else if (currentChannelFilter === "oldest") {
+          orderQuery = "date";
+          if (channelDetailsGlobal?.snippet?.publishedAt) {
+            publishedAfterDate = new Date(channelDetailsGlobal.snippet.publishedAt).toISOString();
+          }
+        }
+
+        let searchQuery = "";
+        if (currentChannelSubTab === "shorts") searchQuery = "#shorts";
+
+        let apiEndpoint = `/search?part=snippet&channelId=${currentChannelIdGlobal}&maxResults=12&order=${orderQuery}&type=video`;
+        if (searchQuery) apiEndpoint += `&q=${encodeURIComponent(searchQuery)}`;
+        if (publishedAfterDate && currentChannelFilter === "oldest") apiEndpoint += `&publishedAfter=${publishedAfterDate}`;
+        if (channelNextPageTokenGlobal) apiEndpoint += `&pageToken=${channelNextPageTokenGlobal}`;
+
+        const data = await fetchWithFallback(apiEndpoint);
+        channelNextPageTokenGlobal = data.nextPageToken || "";
+
+        let items = data.items || [];
+        const videoIds = items.map(i => i.id.videoId).filter(Boolean).join(',');
+        let videoDetails = {};
+
+        if(videoIds) {
+          const detailData = await fetchWithFallback(`/videos?part=contentDetails,statistics&id=${videoIds}`);
+          if (detailData.items) {
+            detailData.items.forEach(v => { videoDetails[v.id] = v; });
+          }
+        }
+
+        const channelMap = {};
+        if (channelDetailsGlobal) {
+          channelMap[currentChannelIdGlobal] = channelDetailsGlobal.snippet.thumbnails.default.url;
+        }
+
+        renderVideoList(items, container, videoDetails, channelMap, isAppend);
+      } catch (err) { if (!isAppend) container.innerHTML = '<p class="text-xs text-slate-500 text-center py-4 col-span-full">Failed to load videos</p>'; }
+
+      isFetchingChannelMore = false;
+      autoLoader.classList.add('hidden');
+    }
+
+    async function openPlaylistItems(playlistId, playlistTitle) {
+      const container = document.getElementById('channel-tab-content');
+      container.innerHTML = `
+        <div class="flex items-center justify-between mb-2 col-span-full">
+          <h3 class="text-xs font-bold text-purple-900">Playlist: ${decodeURIComponent(playlistTitle)}</h3>
+          <button onclick="loadChannelTabContent(false)" class="text-[10px] text-purple-700 font-bold bg-purple-100 px-2 py-1 rounded">Back</button>
+        </div>
+        <p class="text-[11px] text-purple-600 font-semibold py-2 col-span-full"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Loading videos in playlist...</p>`;
+
+      try {
+        const data = await fetchWithFallback(`/playlistItems?part=snippet,contentDetails&playlistId=${playlistId}&maxResults=20`);
+        container.innerHTML = `
+          <div class="flex items-center justify-between mb-2 pb-2 border-b border-slate-200 col-span-full">
+            <h3 class="text-xs font-bold text-purple-900">Playlist: ${decodeURIComponent(playlistTitle)}</h3>
+            <button onclick="loadChannelTabContent(false)" class="text-[10px] text-purple-700 font-bold bg-purple-100 px-2 py-1 rounded">Back to Playlists</button>
+          </div>`;
+
+        if (!data.items || data.items.length === 0) {
+          container.innerHTML += '<p class="text-xs text-slate-500 text-center col-span-full">No videos found in this playlist</p>';
+          return;
+        }
+
+        const channelMap = {};
+        if (channelDetailsGlobal) {
+          channelMap[currentChannelIdGlobal] = channelDetailsGlobal.snippet.thumbnails.default.url;
+        }
+
+        renderVideoList(data.items, container, {}, channelMap, false);
+      } catch (e) {
+        container.innerHTML = '<p class="text-xs text-slate-500 text-center col-span-full">Failed to load playlist videos</p>';
+      }
+    }
+
+    function loadMoreChannelVideos() {
+      if (isFetchingChannelMore) return;
+      if (channelNextPageTokenGlobal) {
+        loadChannelTabContent(true);
+      }
+    }
+
+    // UPDATED RENDER VIDEO LIST FUNCTION
+    // Top: 16:9 Thumbnail -> Bottom Left: Channel Logo (~10%) | Bottom Right: Title (2 lines), Channel Name, Views (Left) & Time (Right)
+    function renderVideoList(items, container, videoDetailsMap = {}, channelMap = {}, isAppend = false, excludeVideoId = null) {
+      if (!isAppend) {
+        container.innerHTML = '';
+      }
+
+      if (!items || items.length === 0) {
+        if (!isAppend) {
+          container.innerHTML = '<p class="text-xs text-slate-500 text-center py-4 col-span-full">No content found</p>';
+        }
+        return;
+      }
+
+      items.forEach(item => {
+        const videoId = item.id?.videoId || item.id;
+        if (excludeVideoId && videoId === excludeVideoId) return;
+
+        let durationStr = "";
+        let viewCountStr = "0 views";
+
+        if (item.contentDetails?.duration) {
+          durationStr = parseDuration(item.contentDetails.duration);
+        } else if (videoDetailsMap[videoId]?.contentDetails?.duration) {
+          durationStr = parseDuration(videoDetailsMap[videoId].contentDetails.duration);
+        }
+
+        if (item.statistics?.viewCount) {
+          viewCountStr = formatViews(item.statistics.viewCount);
+        } else if (videoDetailsMap[videoId]?.statistics?.viewCount) {
+          viewCountStr = formatViews(videoDetailsMap[videoId].statistics.viewCount);
+        }
+
+        const channelId = item.snippet.channelId;
+        const channelAvatar = channelMap[channelId] || `https://ui-avatars.com/api/?name=${encodeURIComponent(item.snippet.channelTitle)}&background=9333ea&color=fff`;
+
+        container.innerHTML += `
+          <div onclick="openVideoPlayer('${videoId}', '${channelId}')" class="flex flex-col gap-2.5 cursor-pointer p-2.5 bg-slate-50 hover:bg-purple-50 rounded-2xl transition border border-slate-200 hover:shadow-md">
+            
+            <!-- Top: 16:9 Aspect Ratio Thumbnail -->
+            <div class="relative w-full aspect-video bg-slate-200 rounded-xl overflow-hidden">
+              <img src="${item.snippet.thumbnails.medium ? item.snippet.thumbnails.medium.url : ''}" class="w-full h-full object-cover">
+              ${durationStr ? `<span class="absolute bottom-1.5 right-1.5 bg-black/80 backdrop-blur-sm text-white text-[9px] font-bold px-1.5 py-0.5 rounded z-10">${durationStr}</span>` : ''}
+            </div>
+            
+            <!-- Bottom Section: Split into Left (Channel Logo) and Right (Details) -->
+            <div class="flex gap-2.5 items-start w-full">
+              
+              <!-- Left Side: Channel Logo (~10%) -->
+              <div class="flex-shrink-0 w-9 h-9 rounded-full bg-purple-100 border border-purple-300 flex items-center justify-center overflow-hidden">
+                <img src="${channelAvatar}" class="w-full h-full object-cover" onerror="this.onerror=null; this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(item.snippet.channelTitle)}&background=9333ea&color=fff';">
+              </div>
+
+              <!-- Right Side: Details (~90%) -->
+              <div class="flex-1 min-w-0 text-xs flex flex-col gap-1">
+                
+                <!-- 2 Lines Video Title -->
+                <h3 class="font-bold text-slate-900 line-clamp-2 text-xs leading-snug hover:text-purple-700 transition">${item.snippet.title}</h3>
+                
+                <!-- Channel Name -->
+                <p class="text-slate-500 text-[11px] font-semibold truncate hover:text-slate-800">${item.snippet.channelTitle}</p>
+                
+                <!-- Views (Left) & Time (Right) Side-by-Side -->
+                <div class="flex items-center justify-between text-[10px] pt-0.5 font-semibold">
+                  <span class="text-rose-600">${viewCountStr}</span>
+                  <span class="text-indigo-600">${timeAgo(item.snippet.publishedAt)}</span>
+                </div>
+
+              </div>
+
+            </div>
+          </div>`;
+      });
+    }
+
+    function hideAllPages() {
+      document.getElementById('search-page').classList.add('hidden');
+      document.getElementById('channel-page').classList.add('hidden');
+      document.getElementById('player-page').classList.add('hidden');
+      document.getElementById('history-page').classList.add('hidden');
+    }
+
+    function showSearchPageUI() {
+      hideAllPages();
+      document.getElementById('search-page').classList.remove('hidden');
+      if (!nextPageTokenGlobal) {
+        scrollToTop();
+      }
+    }
+
+    function showSkeleton(status) { 
+      document.getElementById('skeleton-loader').classList.toggle('hidden', !status); 
+    }
+
+    function showError(msg) {
+      const errBox = document.getElementById('error-msg');
+      errBox.innerText = msg;
+      errBox.classList.toggle('hidden', !msg);
+    }
+  </script>
+</body>
+</html>
